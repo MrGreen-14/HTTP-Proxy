@@ -2,6 +2,10 @@
 #include "intercept.h"
 #include "client.h"
 #include "history.h"
+#include "web.h"
+
+#define PROXY_PORT 8080
+#define WEB_PORT   8081
 
 int main(void)
 {
@@ -21,7 +25,7 @@ int main(void)
     memset(&addr, 0, sizeof addr);
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(8080);
+    addr.sin_port = htons(PROXY_PORT);
 
     if (bind(srv, (struct sockaddr *)&addr, sizeof addr) < 0)
     {
@@ -34,8 +38,7 @@ int main(void)
         return 1;
     }
 
-    printf("Proxy pornit pe 127.0.0.1:8080. Interceptare PORNITA.\n");
-    printf("Comenzi: f, d, set Nume: valoare, del Nume, show, on, off\n");
+    printf("Proxy pornit pe 127.0.0.1:%d. Interceptare PORNITA.\n", PROXY_PORT);
 
     const char *hpath = getenv("PROXY_HISTORY");
     if (hpath == NULL)
@@ -50,13 +53,32 @@ int main(void)
     {
         printf("Atentie: nu pot deschide %s; istoricul nu se salveaza\n", hpath);
     }
-    fflush(stdout);
 
-    pthread_t ct;
-    if (pthread_create(&ct, NULL, console_thread, NULL) == 0)
+    const char *upath = getenv("PROXY_UI");
+    if (upath == NULL)
     {
-        pthread_detach(ct);
+        upath = "ui/index.html";
     }
+    if (web_start(WEB_PORT, upath, hpath) == 0)
+    {
+        printf("Interfata web: http://127.0.0.1:%d\n", WEB_PORT);
+    }
+    else
+    {
+        printf("Atentie: interfata web nu a pornit pe portul %d\n", WEB_PORT);
+    }
+
+    if (isatty(STDIN_FILENO))
+    {
+        pthread_t ct;
+
+        printf("Comenzi in terminal (optional): f, d, set Nume: valoare, del Nume, show, on, off\n");
+        if (pthread_create(&ct, NULL, console_thread, NULL) == 0)
+        {
+            pthread_detach(ct);
+        }
+    }
+    fflush(stdout);
 
     for (;;)
     {
