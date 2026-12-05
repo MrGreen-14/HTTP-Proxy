@@ -16,7 +16,6 @@ static int web_port = 8081;
 static char ui_path[512];
 static char hist_path[512];
 
-/* ================= buffer care creste singur (pentru JSON) ================= */
 
 typedef struct Buf
 {
@@ -81,7 +80,7 @@ static void buf_fmt(Buf *b, const char *fmt, ...)
     buf_put(b, tmp, (size_t)n);
 }
 
-/* text intre ghilimele, cu escape de JSON */
+
 static void buf_json(Buf *b, const char *s)
 {
     buf_put(b, "\"", 1);
@@ -112,7 +111,7 @@ static void buf_json(Buf *b, const char *s)
     buf_put(b, "\"", 1);
 }
 
-/* ================= raspunsuri HTTP ================= */
+
 
 static const char *status_text(int code)
 {
@@ -189,7 +188,6 @@ static void send_err(int fd, int code, const char *msg)
     send_resp(fd, code, "application/json; charset=utf-8", body, (size_t)n, 0);
 }
 
-/* ================= starea interceptarii ca JSON ================= */
 
 static void build_state(Buf *b, const InterceptSnapshot *s)
 {
@@ -246,7 +244,7 @@ static void send_state(int fd)
     free(b.p);
 }
 
-/* raspuns dupa o comanda: starea noua daca a mers, altfel eroarea */
+
 static void reply_edit(int fd, int rc)
 {
     switch (rc)
@@ -265,7 +263,7 @@ static void reply_edit(int fd, int rc)
     }
 }
 
-/* ================= istoricul (ultimele ~512 KB din fisier) ================= */
+
 
 static void send_history(int fd)
 {
@@ -301,7 +299,7 @@ static void send_history(int fd)
                 char *stop = raw + got;
                 int first = 1;
 
-                /* daca am sarit peste inceputul fisierului, prima linie e taiata */
+                
                 if (start > 0)
                 {
                     char *nl = memchr(p, '\n', got);
@@ -313,7 +311,7 @@ static void send_history(int fd)
                 {
                     char *nl = memchr(p, '\n', (size_t)(stop - p));
 
-                    /* ultima linie fara \n inca se scrie: o ignoram */
+                    
                     if (nl == NULL)
                     {
                         break;
@@ -342,7 +340,7 @@ static void send_history(int fd)
     free(b.p);
 }
 
-/* ================= pagina ================= */
+
 
 static void serve_ui(int fd)
 {
@@ -382,7 +380,7 @@ static void serve_ui(int fd)
     free(buf);
 }
 
-/* ================= formulare (application/x-www-form-urlencoded) ================= */
+
 
 static int hexval(int c)
 {
@@ -425,7 +423,6 @@ static void url_decode(const char *s, size_t n, char *out, size_t cap)
     out[o] = '\0';
 }
 
-/* 0 = gasit, -1 = lipseste */
 static int form_get(const char *body, const char *key, char *out, size_t cap)
 {
     size_t klen = strlen(key);
@@ -452,7 +449,7 @@ static int form_get(const char *body, const char *key, char *out, size_t cap)
     return -1;
 }
 
-/* ================= rute ================= */
+
 
 static void route_post(int fd, const char *path, const char *body)
 {
@@ -553,10 +550,7 @@ static void route(int fd, Request *r, const char *body)
     }
 }
 
-/* ================= citirea cererii ================= */
 
-/* Host / Origin trebuie sa fie adresa interfetei (apara de DNS rebinding si
-   de paginile altor site-uri care ar incerca sa trimita comenzi proxy-ului) */
 static int allowed(const char *v, const char *prefix)
 {
     char a[64];
@@ -567,7 +561,7 @@ static int allowed(const char *v, const char *prefix)
     return strcasecmp(v, a) == 0 || strcasecmp(v, b) == 0;
 }
 
-/* 0 = ok, -1 = conexiune inchisa / timeout, -2 = cerere invalida sau prea mare */
+
 static int read_request(int fd, char *data, size_t cap, Message *m, size_t *hend_out)
 {
     size_t len = 0;
@@ -680,7 +674,6 @@ static void serve(int fd)
     free(m);
 }
 
-/* ================= thread-uri + pornire ================= */
 
 static void *conn_thread(void *arg)
 {

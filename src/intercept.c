@@ -20,7 +20,7 @@ static unsigned long seq_counter = 0;
 static unsigned long rev = 0;
 static unsigned long gen = 0;
 
-/* se apeleaza cu mu blocat */
+
 static void print_message(const char *kind, const Message *m, long long body_len)
 {
     printf("\n---- %s oprita ----\n", kind);
@@ -34,7 +34,6 @@ static void print_message(const char *kind, const Message *m, long long body_len
     printf("[body: %lld octeti]\n", body_len);
 }
 
-/* ================= operatii pe mesajul oprit (mu blocat) ================= */
 
 static int decide_locked(int choice)
 {
@@ -60,8 +59,7 @@ static void set_on_locked(int on)
     }
 }
 
-/* numele nu are voie sa contina spatii sau ':'; valoarea nu are voie sa
-   contina CR/LF (altfel s-ar putea injecta headere noi in mesaj) */
+
 static int valid_header(const char *name, const char *value)
 {
     if (name[0] == '\0' || strpbrk(name, " \t\r\n:") != NULL)
@@ -107,9 +105,7 @@ static int del_locked(const char *name)
     return 0;
 }
 
-/* ================= interceptarea propriu-zisa ================= */
 
-/* opreste mesajul pana decizi (din consola sau din interfata web) */
 int intercept(const char *kind, Message *m, long long body_len)
 {
     pthread_mutex_lock(&mu);
@@ -185,7 +181,7 @@ const char *intercept_decision_name(int dec)
     }
 }
 
-/* ================= functii pentru interfata web ================= */
+
 
 void intercept_snapshot(InterceptSnapshot *s)
 {
@@ -223,8 +219,7 @@ void intercept_set_on(int on)
     pthread_mutex_unlock(&mu);
 }
 
-/* seq = mesajul pe care il vede utilizatorul; daca s-a schimbat intre timp,
-   comanda este refuzata (altfel ai putea arunca alt mesaj decat cel vazut) */
+
 int intercept_decide(unsigned long seq, int choice)
 {
     int rc;
@@ -255,7 +250,7 @@ int intercept_edit_del(unsigned long seq, const char *name)
     return rc;
 }
 
-/* ================= consola (optionala) ================= */
+
 
 void *console_thread(void *unused)
 {
