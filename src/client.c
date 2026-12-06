@@ -7,16 +7,20 @@
 #include "history.h"
 #include "client.h"
 
-static void fail(int cli, unsigned long xid, int code, const char *msg)
+static void fail(int cli, const char *cip, unsigned long xid, int code, const char *msg)
 {
-    history_error(xid, code, msg);
+    printf("[EROARE %d] client %s: %s", code, cip, msg);
+    fflush(stdout);
+    history_error(xid, cip, code, msg);
     reply(cli, code, msg);
 }
 
 
 void *client_thread(void *arg)
 {
-    int cli = *(int *)arg;
+    ClientArg ca = *(ClientArg *)arg;
+    int cli = ca.fd;
+    const char *cip = ca.ip;
     free(arg);
 
     char data[MAX_HEAD + 1];
@@ -49,7 +53,7 @@ void *client_thread(void *arg)
     ssize_t len = read_head(cli, data, MAX_HEAD);
     if (len == -2)
     {
-        fail(cli, xid, 400, "Cerere prea mare\n");
+        fail(cli, cip, xid, 400, "Cerere prea mare\n");
         goto done;
     }
     if (len <= 0)
@@ -59,32 +63,32 @@ void *client_thread(void *arg)
 
     if (parse_message_head(data, &req) < 0)
     {
-        fail(cli, xid, 400, "Cerere invalida\n");
+        fail(cli, cip, xid, 400, "Cerere invalida\n");
         goto done;
     }
 
     snprintf(first_copy, sizeof first_copy, "%s", req.first);
     if (parse_request_line(first_copy, &r) < 0)
     {
-        fail(cli, xid, 400, "Cerere invalida\n");
+        fail(cli, cip, xid, 400, "Cerere invalida\n");
         goto done;
     }
 
     if (strcasecmp(r.method, "CONNECT") == 0)
     {
-        fail(cli, xid, 501, "HTTPS nu este suportat\n");
+        fail(cli, cip, xid, 501, "HTTPS nu este suportat\n");
         goto done;
     }
 
     pu = parse_url(r.url, host, sizeof host, &port, path, sizeof path);
     if (pu == -2)
     {
-        fail(cli, xid, 501, "HTTPS nu este suportat\n");
+        fail(cli, cip, xid, 501, "HTTPS nu este suportat\n");
         goto done;
     }
     if (pu < 0)
     {
-        fail(cli, xid, 400, "Foloseste serverul ca proxy HTTP (URL complet)\n");
+        fail(cli, cip, xid, 400, "Foloseste serverul ca proxy HTTP (URL complet)\n");
         goto done;
     }
 
@@ -94,11 +98,11 @@ void *client_thread(void *arg)
     hend0 = strstr(data, "\r\n\r\n") + 4;
     extra0 = (size_t)(data + len - hend0);
 
-    dec = intercept("CERERE", &req, clen);
-    history_log(xid, "CERERE", intercept_decision_name(dec), &req, hend0, extra0, clen);
+    dec = intercept("CERERE", cip, &req, clen);
+    history_log(xid, cip, "CERERE", intercept_decision_name(dec), &req, hend0, extra0, clen);
     if (dec == DEC_DROP)
     {
-        printf("[DROP] cerere aruncata: %s %s (clientul primeste 403)\n", r.method, r.url);
+        printf("[DROP] cerere aruncata: %s %s %s (clientul primeste 403)\n", cip, r.method, r.url);
         fflush(stdout);
         reply(cli, 403, "Cererea a fost aruncata (Drop)\n");
         goto done;
@@ -107,7 +111,7 @@ void *client_thread(void *arg)
     te = find_header(&req, "Transfer-Encoding");
     if (te != NULL && strcasestr(te, "chunked") != NULL)
     {
-        fail(cli, xid, 501, "Body chunked in cerere nu este suportat\n");
+        fail(cli, cip, xid, 501, "Body chunked in cerere nu este suportat\n");
         goto done;
     }
 
@@ -115,12 +119,12 @@ void *client_thread(void *arg)
     clen = cl != NULL ? strtoll(cl, NULL, 10) : 0;
     if (clen < 0)
     {
-        fail(cli, xid, 400, "Content-Length invalid\n");
+        fail(cli, cip, xid, 400, "Content-Length invalid\n");
         goto done;
     }
     if (clen > MAX_BODY)
     {
-        fail(cli, xid, 413, "Body prea mare (maxim 10 MB)\n");
+        fail(cli, cip, xid, 413, "Body prea mare (maxim 10 MB)\n");
         goto done;
     }
 
@@ -134,20 +138,20 @@ void *client_thread(void *arg)
     outlen = build_head(upfirst, &req, 1, out, sizeof out);
     if (outlen < 0)
     {
-        fail(cli, xid, 400, "Cerere prea mare\n");
+        fail(cli, cip, xid, 400, "Cerere prea mare\n");
         goto done;
     }
 
     srv = connect_to(host, port);
     if (srv < 0)
     {
-        fail(cli, xid, 502, "Serverul nu raspunde\n");
+        fail(cli, cip, xid, 502, "Serverul nu raspunde\n");
         goto done;
     }
 
     if (send_all(srv, out, (size_t)outlen) < 0)
     {
-        fail(cli, xid, 502, "Serverul nu raspunde\n");
+        fail(cli, cip, xid, 502, "Serverul nu raspunde\n");
         goto done;
     }
 
@@ -181,27 +185,27 @@ void *client_thread(void *arg)
                        &resp, &resp_len, &hend_resp);
     if (rr == -2)
     {
-        fail(cli, xid, 502, "Raspuns prea mare (maxim 10 MB)\n");
+        fail(cli, cip, xid, 502, "Raspuns prea mare (maxim 10 MB)\n");
         goto done;
     }
     if (rr < 0)
     {
-        fail(cli, xid, 502, "Serverul nu a raspuns\n");
+        fail(cli, cip, xid, 502, "Serverul nu a raspuns\n");
         goto done;
     }
 
     if (parse_message_head(resp, &rsp) < 0)
     {
-        fail(cli, xid, 502, "Raspuns invalid de la server\n");
+        fail(cli, cip, xid, 502, "Raspuns invalid de la server\n");
         goto done;
     }
 
-    dec = intercept("RASPUNS", &rsp, (long long)(resp_len - hend_resp));
-    history_log(xid, "RASPUNS", intercept_decision_name(dec), &rsp,
+    dec = intercept("RASPUNS", cip, &rsp, (long long)(resp_len - hend_resp));
+    history_log(xid, cip, "RASPUNS", intercept_decision_name(dec), &rsp,
                 resp + hend_resp, resp_len - hend_resp, (long long)(resp_len - hend_resp));
     if (dec == DEC_DROP)
     {
-        printf("[DROP] raspuns aruncat: %s %s <- %s (clientul primeste 403)\n", r.method, r.url, rsp.first);
+        printf("[DROP] raspuns aruncat: %s %s %s <- %s (clientul primeste 403)\n", cip, r.method, r.url, rsp.first);
         fflush(stdout);
         reply(cli, 403, "Raspunsul a fost aruncat (Drop)\n");
         goto done;
@@ -213,14 +217,14 @@ void *client_thread(void *arg)
     outlen = build_head(rsp.first, &rsp, 0, out, sizeof out);
     if (outlen < 0)
     {
-        fail(cli, xid, 502, "Raspuns prea mare\n");
+        fail(cli, cip, xid, 502, "Raspuns prea mare\n");
         goto done;
     }
 
     send_all(cli, out, (size_t)outlen);
     send_all(cli, resp + hend_resp, resp_len - hend_resp);
 
-    printf("%s %s -> %s\n", r.method, r.url, rsp.first);
+    printf("%s %s %s -> %s\n", cip, r.method, r.url, rsp.first);
     fflush(stdout);
 
 done:
