@@ -16,3 +16,5 @@ scratch/
 *.log
 history.jsonl
 *.jsonl
+
+docs/GHID_RETEA_BRIDGED.md
