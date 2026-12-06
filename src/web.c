@@ -15,6 +15,16 @@ static int web_srv = -1;
 static int web_port = 8081;
 static char ui_path[512];
 static char hist_path[512];
+static char proxy_ip[INET_ADDRSTRLEN] = "127.0.0.1";
+static int proxy_port = 8080;
+static char proxy_addrs[256];
+
+void web_set_info(const char *ip, int port, const char *addrs)
+{
+    snprintf(proxy_ip, sizeof proxy_ip, "%s", ip);
+    proxy_port = port;
+    snprintf(proxy_addrs, sizeof proxy_addrs, "%s", addrs != NULL ? addrs : "");
+}
 
 
 typedef struct Buf
@@ -191,7 +201,12 @@ static void send_err(int fd, int code, const char *msg)
 
 static void build_state(Buf *b, const InterceptSnapshot *s)
 {
-    buf_fmt(b, "{\"on\":%s,\"timeout\":%d,\"waiting\":%d,"
+    buf_str(b, "{\"listen\":{\"ip\":");
+    buf_json(b, proxy_ip);
+    buf_fmt(b, ",\"port\":%d,\"addrs\":", proxy_port);
+    buf_json(b, proxy_addrs);
+    buf_str(b, "},");
+    buf_fmt(b, "\"on\":%s,\"timeout\":%d,\"waiting\":%d,"
                "\"gen\":%lu,\"seq\":%lu,\"rev\":%lu,\"pending\":",
             s->on ? "true" : "false", TIMEOUT_SEC, s->waiting,
             s->gen, s->seq, s->rev);
@@ -204,6 +219,8 @@ static void build_state(Buf *b, const InterceptSnapshot *s)
 
     buf_str(b, "{\"kind\":");
     buf_json(b, s->kind);
+    buf_str(b, ",\"client\":");
+    buf_json(b, s->client);
     buf_str(b, ",\"first\":");
     buf_json(b, s->msg.first);
     buf_fmt(b, ",\"body_len\":%lld,\"remaining\":%ld,\"headers\":[",
