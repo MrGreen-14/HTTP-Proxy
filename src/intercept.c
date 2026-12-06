@@ -10,6 +10,7 @@ static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 static int intercept_on = 1;
 static Message *pending = NULL;
 static const char *pending_kind = "";
+static const char *pending_client = "";
 static long long pending_body = 0;
 static time_t pending_deadline = 0;
 static unsigned long pending_seq = 0;
@@ -21,9 +22,9 @@ static unsigned long rev = 0;
 static unsigned long gen = 0;
 
 
-static void print_message(const char *kind, const Message *m, long long body_len)
+static void print_message(const char *kind, const char *client, const Message *m, long long body_len)
 {
-    printf("\n---- %s oprita ----\n", kind);
+    printf("\n---- %s oprita (client %s) ----\n", kind, client);
     printf("%s\n", m->first);
 
     for (int i = 0; i < m->count; i++)
@@ -106,7 +107,7 @@ static int del_locked(const char *name)
 }
 
 
-int intercept(const char *kind, Message *m, long long body_len)
+int intercept(const char *kind, const char *client, Message *m, long long body_len)
 {
     pthread_mutex_lock(&mu);
     waiting++;
@@ -132,13 +133,14 @@ int intercept(const char *kind, Message *m, long long body_len)
 
     pending = m;
     pending_kind = kind;
+    pending_client = client != NULL ? client : "?";
     pending_body = body_len;
     pending_deadline = ts.tv_sec;
     pending_seq = ++seq_counter;
     decision = 0;
     gen++;
 
-    print_message(kind, m, body_len);
+    print_message(kind, pending_client, m, body_len);
     printf("f = forward, d = drop, set Nume: valoare, del Nume, show, off\n> ");
     fflush(stdout);
 
@@ -194,6 +196,7 @@ void intercept_snapshot(InterceptSnapshot *s)
     s->seq = pending_seq;
     s->has_pending = (pending != NULL && decision == 0);
     s->kind[0] = '\0';
+    s->client[0] = '\0';
     s->body_len = 0;
     s->remaining = 0;
     s->msg.count = 0;
@@ -204,6 +207,7 @@ void intercept_snapshot(InterceptSnapshot *s)
         long left = (long)(pending_deadline - time(NULL));
 
         snprintf(s->kind, sizeof s->kind, "%s", pending_kind);
+        snprintf(s->client, sizeof s->client, "%s", pending_client);
         s->body_len = pending_body;
         s->remaining = left > 0 ? left : 0;
         s->msg = *pending;
@@ -215,7 +219,14 @@ void intercept_snapshot(InterceptSnapshot *s)
 void intercept_set_on(int on)
 {
     pthread_mutex_lock(&mu);
+    int had_pending = (pending != NULL && decision == 0);
     set_on_locked(on);
+    printf("\n[web] Interceptare %s\n", on ? "PORNITA" : "OPRITA");
+    if (!on && had_pending)
+    {
+        printf("[web] Mesajul care astepta a fost trimis mai departe (forward)\n");
+    }
+    fflush(stdout);
     pthread_mutex_unlock(&mu);
 }
 
@@ -226,6 +237,12 @@ int intercept_decide(unsigned long seq, int choice)
 
     pthread_mutex_lock(&mu);
     rc = (pending != NULL && seq == pending_seq) ? decide_locked(choice) : -1;
+    if (rc == 0)
+    {
+        printf("\n[web] %s pe %s (client %s)\n",
+               choice == CHOICE_DROP ? "Drop" : "Forward", pending_kind, pending_client);
+        fflush(stdout);
+    }
     pthread_mutex_unlock(&mu);
     return rc;
 }
@@ -236,6 +253,13 @@ int intercept_edit_set(unsigned long seq, const char *name, const char *value)
 
     pthread_mutex_lock(&mu);
     rc = (pending != NULL && seq == pending_seq) ? set_locked(name, value) : -1;
+    if (rc == 0)
+    {
+        printf("\n[web] set %s: %s\n", name, value);
+        print_message(pending_kind, pending_client, pending, pending_body);
+        printf("> ");
+        fflush(stdout);
+    }
     pthread_mutex_unlock(&mu);
     return rc;
 }
@@ -246,6 +270,13 @@ int intercept_edit_del(unsigned long seq, const char *name)
 
     pthread_mutex_lock(&mu);
     rc = (pending != NULL && seq == pending_seq) ? del_locked(name) : -1;
+    if (rc == 0)
+    {
+        printf("\n[web] del %s\n", name);
+        print_message(pending_kind, pending_client, pending, pending_body);
+        printf("> ");
+        fflush(stdout);
+    }
     pthread_mutex_unlock(&mu);
     return rc;
 }
@@ -290,7 +321,7 @@ void *console_thread(void *unused)
         }
         else if (strcmp(line, "show") == 0)
         {
-            print_message(pending_kind, pending, pending_body);
+            print_message(pending_kind, pending_client, pending, pending_body);
         }
         else if (strncmp(line, "set ", 4) == 0)
         {
@@ -299,7 +330,7 @@ void *console_thread(void *unused)
             if (parse_header_line(line + 4, &h) == 0 &&
                 set_locked(h.nume, h.value) == 0)
             {
-                print_message(pending_kind, pending, pending_body);
+                print_message(pending_kind, pending_client, pending, pending_body);
             }
             else
             {
@@ -312,7 +343,7 @@ void *console_thread(void *unused)
 
             if (del_locked(nume) == 0)
             {
-                print_message(pending_kind, pending, pending_body);
+                print_message(pending_kind, pending_client, pending, pending_body);
             }
             else
             {

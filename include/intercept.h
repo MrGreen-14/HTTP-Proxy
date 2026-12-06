@@ -23,12 +23,13 @@ typedef struct InterceptSnapshot
     unsigned long seq;      
     unsigned long rev;      
     char kind[16];          
+    char client[INET_ADDRSTRLEN];
     long long body_len;
     long remaining;         
     Message msg;            
 } InterceptSnapshot;
 
-int intercept(const char *kind, Message *m, long long body_len);
+int intercept(const char *kind, const char *client, Message *m, long long body_len);
 const char *intercept_decision_name(int dec);
 void *console_thread(void *unused);
 
