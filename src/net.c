@@ -2,6 +2,7 @@
 #include "parser.h"
 #include "headers.h"
 #include "net.h"
+#include <ifaddrs.h>
 
 ssize_t read_head(int fd, char *data, size_t cap)
 {
@@ -306,4 +307,48 @@ int read_response(int fd, int is_head, char **out_buf,size_t *out_len, size_t *o
     *out_len = len;
     *out_hend = hend;
     return 0;
+}
+
+int local_ipv4_list(char *out, size_t cap)
+{
+    struct ifaddrs *list;
+    struct ifaddrs *it;
+    size_t n = 0;
+    int found = 0;
+
+    out[0] = '\0';
+    if (getifaddrs(&list) != 0)
+    {
+        return 0;
+    }
+
+    for (it = list; it != NULL; it = it->ifa_next)
+    {
+        char ip[INET_ADDRSTRLEN];
+        struct sockaddr_in *sa;
+        int w;
+
+        if (it->ifa_addr == NULL || it->ifa_addr->sa_family != AF_INET)
+        {
+            continue;
+        }
+
+        sa = (struct sockaddr_in *)it->ifa_addr;
+        if ((ntohl(sa->sin_addr.s_addr) >> 24) == 127)
+        {
+            continue;   /* loopback: colegul nu il poate folosi */
+        }
+
+        inet_ntop(AF_INET, &sa->sin_addr, ip, sizeof ip);
+        w = snprintf(out + n, cap - n, "%s%s", found ? ", " : "", ip);
+        if (w < 0 || (size_t)w >= cap - n)
+        {
+            break;
+        }
+        n += (size_t)w;
+        found++;
+    }
+
+    freeifaddrs(list);
+    return found;
 }
