@@ -175,7 +175,7 @@ static void put_b64(FILE *f, const unsigned char *s, size_t n)
     fputc('"', f);
 }
 
-void history_log(unsigned long id, const char *kind, const char *decision,
+void history_log(unsigned long id, const char *client, const char *kind, const char *decision,
                  const Message *m, const char *body, size_t body_have,
                  long long body_len)
 {
@@ -213,8 +213,10 @@ void history_log(unsigned long id, const char *kind, const char *decision,
     utf8 = valid_utf8(b, keep);
     truncated = (long long)keep < body_len;
 
-    fprintf(fp, "{\"run\":%ld,\"id\":%lu,\"ts\":\"%s\",\"kind\":\"%s\",\"decision\":\"%s\",\"first\":",
-            run_id, id, ts, kind, decision);
+    fprintf(fp, "{\"run\":%ld,\"id\":%lu,\"ts\":\"%s\",\"client\":",
+            run_id, id, ts);
+    put_text(fp, client != NULL ? client : "");
+    fprintf(fp, ",\"kind\":\"%s\",\"decision\":\"%s\",\"first\":", kind, decision);
     put_text(fp, m->first);
 
     fputs(",\"headers\":[", fp);
@@ -247,12 +249,12 @@ void history_log(unsigned long id, const char *kind, const char *decision,
     pthread_mutex_unlock(&hmu);
 }
 
-void history_error(unsigned long id, int code, const char *message)
+void history_error(unsigned long id, const char *client, int code, const char *message)
 {
     Message m;
 
     memset(&m, 0, sizeof m);
     snprintf(m.first, sizeof m.first, "%d %s", code, message);
     m.first[strcspn(m.first, "\r\n")] = '\0';
-    history_log(id, "EROARE", "proxy", &m, NULL, 0, 0);
+    history_log(id, client, "EROARE", "proxy", &m, NULL, 0, 0);
 }

@@ -14,6 +14,7 @@ unsigned long history_new_id(void);
 /*
  * Scrie O LINIE JSON despre un mesaj.
  *   id - de la history_new_id(), acelasi pentru cerere si raspuns
+ *   client - IP-ul celui care a trimis cererea (de ex. VM-ul colegului)
  *   kind - "CERERE" sau "RASPUNS"
  *   decision - "forward", "drop", "timeout" sau "passthrough"
  *   m - mesajul (prima linie + headerele), in forma finala, dupa editari
@@ -21,10 +22,10 @@ unsigned long history_new_id(void);
  *   body_have - cati octeti sunt la adresa body
  *   body_len - marimea REALA a corpului (poate fi mai mare decat body_have)
  */
-void history_log(unsigned long id, const char *kind, const char *decision,
+void history_log(unsigned long id, const char *client, const char *kind, const char *decision,
                  const Message *m, const char *body, size_t body_have,
                  long long body_len);
 
-void history_error(unsigned long id, int code, const char *message);
+void history_error(unsigned long id, const char *client, int code, const char *message);
 
 #endif
