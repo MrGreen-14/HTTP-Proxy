@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interceptor HTTP</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #E9EDF0;
+  --panel: #FFFFFF;
+  --ink: #1A2531;
+  --muted: #5A6775;
+  --rule: #C9D1D9;
+  --field: #F6F8FA;
+  --accent: #1F4E79;
+  --go: #12805C;
+  --stop: #B8381E;
+  --hold: #8A5A00;
+  --hold-soft: #FBF0D5;
+  --ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--ui);
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted { color: var(--muted); }
+
+/* ---------- bara de sus ---------- */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 12px 24px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+}
+
+.brand h1 { margin: 0; font-size: 18px; font-weight: 650; }
+.brand p { margin: 0; font-size: 13px; color: var(--muted); }
+
+.tabs { display: flex; gap: 4px; align-self: flex-end; }
+
+.tabs button {
+  padding: 10px 14px 9px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--hold);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+.count:empty { display: none; }
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px auto;
+  padding: 4px 4px 4px 12px;
+  background: none;
+  border: 0;
+  font-weight: 600;
+}
+.switch .track {
+  position: relative;
+  width: 46px; height: 26px;
+  border-radius: 13px;
+  background: #8A96A3;
+  transition: background .15s;
+}
+.switch .knob {
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s;
+}
+.switch[aria-checked="true"] .track { background: var(--go); }
+.switch[aria-checked="true"] .knob { transform: translateX(20px); }
+
+/* ---------- continut ---------- */
+
+main {
+  max-width: 1040px;
+  margin: 24px auto 64px;
+  padding: 0 16px;
+}
+
+.offline {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: #F9E6E1;
+  border-left: 4px solid var(--stop);
+}
+
+.empty {
+  padding: 28px 28px 24px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.empty h2 { margin: 0 0 6px; font-size: 20px; }
+.empty p { max-width: 62ch; margin: 8px 0 0; }
+.empty .hint { color: var(--muted); }
+
+/* ---------- mesajul oprit ---------- */
+
+.msg {
+  position: relative;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 6px solid var(--hold);
+  border-radius: 4px;
+}
+
+.timer { height: 4px; background: var(--hold-soft); }
+.timer span {
+  display: block;
+  height: 100%;
+  background: var(--hold);
+  transform-origin: left;
+  transition: transform .25s linear;
+}
+.timer span.low { background: var(--stop); }
+
+.msghead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 16px 22px 0;
+}
+.kind {
+  padding: 1px 10px;
+  border-radius: 12px;
+  background: var(--hold-soft);
+  color: var(--hold);
+  font-weight: 650;
+}
+#eta { margin-left: auto; }
+
+.first {
+  margin: 10px 22px 14px;
+  font: 600 17px/1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.hdrs {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hdrs th, .hdrs td {
+  padding: 4px 8px;
+  border-top: 1px solid var(--rule);
+  vertical-align: middle;
+}
+.hdrs tr:first-child th, .hdrs tr:first-child td { border-top: 1px solid var(--rule); }
+.hdrs th {
+  width: 28%;
+  padding-left: 22px;
+  font: 600 14px/1.4 var(--mono);
+  text-align: left;
+  word-break: break-all;
+}
+.hdrs td:last-child { width: 96px; text-align: right; padding-right: 22px; }
+
+input[type="text"] {
+  width: 100%;
+  padding: 6px 9px;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: 14px/1.4 var(--mono);
+}
+input[type="text"]:focus { background: #fff; border-color: var(--accent); }
+input[readonly] { color: var(--muted); }
+
+.link-del {
+  padding: 4px 6px;
+  background: none;
+  border: 0;
+  color: var(--stop);
+  font-weight: 600;
+}
+.link-del:hover { text-decoration: underline; }
+
+.addrow {
+  display: grid;
+  grid-template-columns: calc(28% - 14px) 1fr 96px;
+  gap: 8px;
+  padding: 8px 22px 8px 22px;
+  border-top: 1px solid var(--rule);
+}
+.quiet {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font-weight: 600;
+}
+.quiet:hover { background: var(--field); }
+
+.bodyline {
+  margin: 0;
+  padding: 12px 22px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 22px 22px;
+  border-top: 1px solid var(--rule);
+}
+.actions button {
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 4px;
+  color: #fff;
+  font-weight: 650;
+}
+.go { background: var(--go); }
+.stop { background: var(--stop); }
+.actions kbd {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid rgba(255,255,255,.65);
+  border-radius: 3px;
+  font: 12px/1.5 var(--mono);
+}
+
+/* ---------- istoric ---------- */
+
+.histgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.histtable, .detail {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.histtable { width: 100%; border-collapse: collapse; }
+.histtable th {
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule);
+}
+.histtable td {
+  padding: 7px 10px;
+  border-top: 1px solid #E4E9ED;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.histtable tbody tr { cursor: pointer; }
+.histtable tbody tr:hover { background: var(--field); }
+.histtable tbody tr[aria-selected="true"] { background: #DCE6EF; }
+.histtable td.first-col { font: 13px var(--mono); }
+.histtable td.client-col { font: 13px var(--mono); color: var(--muted); }
+.histtable th:nth-child(1) { width: 94px; }
+.histtable th:nth-child(2) { width: 112px; }
+.histtable th:nth-child(3) { width: 98px; }
+.histtable th:nth-child(4) { width: 112px; }
+
+.d-forward, .d-passthrough { color: var(--go); }
+.d-drop, .d-proxy { color: var(--stop); }
+.d-timeout { color: var(--hold); }
+
+.detail {
+  position: sticky;
+  top: 16px;
+  padding: 16px 20px 20px;
+}
+.detail h2 { margin: 0 0 2px; font-size: 17px; }
+.detail .first { margin: 12px 0 8px; font-size: 14px; }
+.detail dl { margin: 0; font: 13px/1.5 var(--mono); }
+.detail dt { margin-top: 6px; font-weight: 600; word-break: break-all; }
+.detail dd { margin: 0; word-break: break-all; }
+.detail pre {
+  max-height: 300px;
+  margin: 8px 0 0;
+  padding: 10px;
+  overflow: auto;
+  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: 13px/1.5 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  max-width: min(92vw, 560px);
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: #fff;
+  border-radius: 4px;
+}
+.toast:empty { display: none; }
+
+@media (max-width: 780px) {
+  .bar { padding: 12px 14px 0; }
+  .histgrid { grid-template-columns: 1fr; }
+  .detail { position: static; }
+  .hdrs th { width: 34%; padding-left: 14px; }
+  .addrow { grid-template-columns: 1fr; padding: 8px 14px; }
+  .msghead, .bodyline, .actions { padding-left: 14px; padding-right: 14px; }
+  .first { margin-left: 14px; margin-right: 14px; }
+  .detail .first { margin-left: 0; margin-right: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer span, .switch .track, .switch .knob { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <h1>Interceptor HTTP</h1>
+    <p id="listen">proxy: se încarcă…</p>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Secțiuni">
+    <button type="button" role="tab" id="tab-live" aria-selected="true" aria-controls="live">Interceptare<span class="count" id="live-count"></span></button>
+    <button type="button" role="tab" id="tab-hist" aria-selected="false" aria-controls="hist">Istoric</button>
+  </nav>
+  <button type="button" class="switch" id="sw" role="switch" aria-checked="true">
+    <span id="swlabel">Interceptare pornită</span>
+    <span class="track"><span class="knob"></span></span>
+  </button>
+</header>
+
+<main>
+  <p class="offline" id="offline" role="alert" hidden>Nu pot contacta proxy-ul. Verifică dacă programul rulează, apoi reîncarcă pagina.</p>
+
+  <section id="live" role="tabpanel" aria-labelledby="tab-live"></section>
+
+  <section id="hist" role="tabpanel" aria-labelledby="tab-hist" hidden>
+    <div class="histgrid">
+      <table class="histtable">
+        <thead>
+          <tr><th scope="col">Ora</th><th scope="col">Client</th><th scope="col">Mesaj</th><th scope="col">Decizie</th><th scope="col">Prima linie</th></tr>
+        </thead>
+        <tbody id="hist-body"></tbody>
+      </table>
+      <aside class="detail" id="detail" aria-live="polite"></aside>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<noscript><p style="padding:16px">Interfața are nevoie de JavaScript.</p></noscript>
+
+<script>
+'use strict';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+/* Tot ce vine de la proxy (headere, URL-uri, body) este controlat de site-urile
+   vizitate. Se afiseaza DOAR cu textContent / value, niciodata cu innerHTML. */
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k === 'value' || typeof v === 'boolean') n[k] = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v);
+    }
+  }
+  for (const c of kids) if (c) n.append(c);
+  return n;
+}
+
+const KIND = { CERERE: 'Cerere', RASPUNS: 'Răspuns', EROARE: 'Eroare' };
+const DECISION = {
+  forward: 'Trimis',
+  drop: 'Aruncat',
+  timeout: 'Trimis automat',
+  passthrough: 'Trecut direct',
+  proxy: 'Eroare proxy'
+};
+
+let cur = null;          // ultima stare primita de la proxy
+let liveKey = '';        // ce este desenat acum in tab-ul Interceptare
+let shownSeq = 0;        // mesajul pe care il vede utilizatorul
+let shownRev = -1;
+let deadline = 0;
+let view = 'live';
+let chain = Promise.resolve();
+let toastTimer = 0;
+let focusAdd = false;
+
+/* ---------- comunicarea cu proxy-ul ---------- */
+
+async function api(path, params) {
+  const opt = { cache: 'no-store' };
+  if (params) {
+    opt.method = 'POST';
+    opt.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    opt.body = new URLSearchParams(params).toString();
+  }
+  const r = await fetch(path, opt);
+  let data = null;
+  try { data = await r.json(); } catch (e) { /* raspuns fara JSON */ }
+  return { ok: r.ok, data };
+}
+
+/* comenzile pleaca una cate una, in ordinea in care au fost date: o editare
+   de header nu poate ajunge dupa "Trimite mai departe" */
+function send(path, params) {
+  const run = chain.then(() => api(path, params));
+  chain = run.catch(() => {});
+  return run;
+}
+
+async function act(path, params) {
+  try {
+    const res = await send(path, params);
+    if (res.data && typeof res.data.gen === 'number') accept(res.data);
+    if (!res.ok) toast((res.data && res.data.error) || 'Proxy-ul a refuzat comanda');
+    return res.ok;
+  } catch (e) {
+    toast('Nu pot contacta proxy-ul');
+    return false;
+  }
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.textContent = ''; }, 4500);
+}
+
+/* ---------- starea ---------- */
+
+function accept(s) {
+  if (cur && s.gen < cur.gen) return;     // raspuns vechi, sosit dupa unul mai nou
+  cur = s;
+  paintBar(s);
+  paintLive(s);
+}
+
+function listenText(s) {
+  const l = s.listen || { ip: '127.0.0.1', port: 8080, addrs: '' };
+  if (l.ip === '0.0.0.0') {
+    return (l.addrs || '0.0.0.0') + ', portul ' + l.port;
+  }
+  return l.ip + ', portul ' + l.port;
+}
+function paintBar(s) {
+  const l = s.listen || {};
+  $('#listen').textContent = 'proxy pe ' + (l.ip || '?') + ':' + (l.port || '?') +
+    (l.ip === '0.0.0.0' ? ' (acces din rețea: ' + (l.addrs || 'nicio adresă găsită') + ')' : ' (doar acest calculator)');
+  $('#sw').setAttribute('aria-checked', String(s.on));
+  $('#swlabel').textContent = s.on ? 'Interceptare pornită' : 'Interceptare oprită';
+  const held = (s.pending ? 1 : 0) + s.waiting;
+  $('#live-count').textContent = held > 0 ? String(held) : '';
+  document.title = (held > 0 ? '(' + held + ') ' : '') + 'Interceptor HTTP';
+}
+
+function paintLive(s) {
+  if (!s.pending) {
+    const key = 'empty:' + s.on + ':' + s.waiting + ':' + listenText(s);
+    if (liveKey !== key) { renderEmpty(s); liveKey = key; shownSeq = 0; }
+    return;
+  }
+
+  const key = 'msg:' + s.seq;
+  const typing = $('#live').contains(document.activeElement) &&
+                 document.activeElement.matches('input');
+
+  if (liveKey !== key || (shownRev !== s.rev && !typing)) {
+    renderMessage(s);
+    liveKey = key;
+    shownRev = s.rev;
+  }
+
+  deadline = Date.now() + s.pending.remaining * 1000;
+  const q = $('#queue');
+  if (q) q.textContent = s.waiting ? 'încă ' + s.waiting + ' în coadă' : '';
+  tickTimer();
+}
+
+function renderEmpty(s) {
+  $('#live').replaceChildren(el('section', { class: 'empty' },
+    el('h2', { text: s.on ? 'Niciun mesaj oprit' : 'Interceptarea este oprită' }),
+    el('p', { text: s.on
+      ? 'Cererile și răspunsurile apar aici imediat ce trec prin proxy și așteaptă decizia ta.'
+      : 'Cererile trec direct, fără să se oprească. Pornește interceptarea din comutatorul de sus ca să le poți edita.' }),
+    s.waiting ? el('p', { text: s.waiting + ' în coadă.' }) : null
+  ));
+}
+
+function renderMessage(s) {
+  const p = s.pending;
+  const seq = s.seq;
+  shownSeq = seq;
+
+  const counts = {};
+  for (const h of p.headers) {
+    const k = h.name.toLowerCase();
+    counts[k] = (counts[k] || 0) + 1;
+  }
+
+  const rows = p.headers.map((h) => {
+    const dup = counts[h.name.toLowerCase()] > 1;    // ex. mai multe Set-Cookie
+    const input = el('input', {
+      type: 'text', value: h.value, readOnly: dup,
+      spellcheck: 'false', autocomplete: 'off',
+      'aria-label': 'Valoare ' + h.name,
+      title: dup ? 'Header repetat: poate fi doar șters' : ''
+    });
+    if (!dup) {
+      input.addEventListener('change', () => act('/api/header', { seq, name: h.name, value: input.value }));
+    }
+    return el('tr', null,
+      el('th', { scope: 'row', text: h.name }),
+      el('td', null, input),
+      el('td', null, el('button', {
+        type: 'button', class: 'link-del', text: 'Șterge',
+        'aria-label': 'Șterge headerul ' + h.name,
+        onclick: () => act('/api/header/delete', { seq, name: h.name })
+      })));
+  });
+
+  const nameIn = el('input', { type: 'text', placeholder: 'Nume header', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Nume header nou' });
+  const valIn = el('input', { type: 'text', placeholder: 'Valoare', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Valoare header nou' });
+  const add = el('form', {
+    class: 'addrow',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      const n = nameIn.value.trim();
+      if (!n) { nameIn.focus(); return; }
+      if (await act('/api/header', { seq, name: n, value: valIn.value.trim() })) {
+        focusAdd = true;
+        if (cur && cur.pending && cur.seq === seq) { renderMessage(cur); shownRev = cur.rev; tickTimer(); }
+      }
+    }
+  }, nameIn, valIn, el('button', { type: 'submit', class: 'quiet', text: 'Adaugă' }));
+
+  const art = el('article', { class: 'msg', 'aria-label': 'Mesaj oprit' },
+    el('div', { class: 'timer', 'aria-hidden': 'true' }, el('span', { id: 'bar' })),
+    el('div', { class: 'msghead' },
+      el('span', { class: 'kind', text: KIND[p.kind] || p.kind }),
+      el('span', { class: 'muted', text: 'de la ' + (p.client || '?') }),
+      el('span', { id: 'queue', class: 'muted' }),
+      el('span', { id: 'eta', class: 'muted' })),
+    el('p', { class: 'first', text: p.first }),
+    el('table', { class: 'hdrs' },
+      el('caption', { class: 'sr', text: 'Headerele mesajului' }),
+      el('tbody', null, ...rows)),
+    add,
+    el('p', { class: 'bodyline', text: 'Body: ' + p.body_len + ' octeți' }),
+    el('div', { class: 'actions' },
+      el('button', { type: 'button', class: 'go', onclick: () => decide('forward') }, 'Trimite mai departe', el('kbd', { text: 'F' })),
+      el('button', { type: 'button', class: 'stop', onclick: () => decide('drop') }, 'Aruncă', el('kbd', { text: 'D' }))));
+
+  $('#live').replaceChildren(art);
+  if (focusAdd) { nameIn.focus(); focusAdd = false; }
+}
+
+function tickTimer() {
+  const bar = $('#bar');
+  const eta = $('#eta');
+  if (!bar || !eta || !cur || !cur.pending) return;
+  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  bar.style.transform = 'scaleX(' + Math.min(1, left / cur.timeout) + ')';
+  bar.classList.toggle('low', left <= 10);
+  eta.textContent = 'trimis automat în ' + left + ' s';
+}
+
+async function decide(action) {
+  if (!cur || !cur.pending || !shownSeq) return;
+  const btns = document.querySelectorAll('.actions button');
+  btns.forEach((b) => { b.disabled = true; });
+  const ok = await act('/api/decision', { seq: shownSeq, action });
+  if (!ok) btns.forEach((b) => { b.disabled = false; });
+}
+
+/* ---------- comutator, taburi, tastatura ---------- */
+
+$('#sw').addEventListener('click', () => {
+  act('/api/intercept', { on: cur && cur.on ? '0' : '1' });
+});
+
+function setView(name) {
+  view = name;
+  $('#live').hidden = name !== 'live';
+  $('#hist').hidden = name !== 'hist';
+  $('#tab-live').setAttribute('aria-selected', String(name === 'live'));
+  $('#tab-hist').setAttribute('aria-selected', String(name === 'hist'));
+  if (name === 'hist') loadHistory();
+}
+$('#tab-live').addEventListener('click', () => setView('live'));
+$('#tab-hist').addEventListener('click', () => setView('hist'));
+
+document.addEventListener('keydown', (e) => {
+  if (view !== 'live' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches('input, textarea, select')) return;
+  const first = $('.actions button');
+  if (!first || first.disabled) return;
+  const k = e.key.toLowerCase();
+  if (k === 'f') decide('forward');
+  else if (k === 'd') decide('drop');
+});
+
+/* ---------- istoric ---------- */
+
+let histText = '';
+let hist = [];
+let selKey = '';
+
+const entryKey = (e) => e.run + '-' + e.id + '-' + e.kind;
+
+async function loadHistory() {
+  let text;
+  try {
+    const r = await fetch('/api/history', { cache: 'no-store' });
+    text = await r.text();
+  } catch (e) { return; }          // proxy-ul nu raspunde: bannerul se ocupa
+
+  if (text === histText) return;
+  histText = text;
+  try {
+    hist = JSON.parse(text).reverse();      // cele mai noi primele
+  } catch (e) {
+    hist = [];
+    $('#hist-body').replaceChildren(el('tr', null, el('td', { colspan: '5', class: 'muted', text: 'Istoricul nu a putut fi citit.' })));
+    return;
+  }
+  renderHistory();
+}
+
+function renderHistory() {
+  const body = $('#hist-body');
+
+  if (!hist.length) {
+    body.replaceChildren(el('tr', null, el('td', { colspan: '5', class: 'muted',
+      text: 'Istoricul este gol. Mesajele apar aici după ce primesc o decizie.' })));
+    showDetail(null);
+    return;
+  }
+
+  body.replaceChildren(...hist.map((e) => {
+    const k = entryKey(e);
+    const tr = el('tr', { tabindex: '0', 'aria-selected': String(k === selKey) },
+      el('td', { text: new Date(e.ts).toLocaleTimeString('ro-RO') }),
+      el('td', { class: 'client-col', text: e.client || '—' }),
+      el('td', { text: (KIND[e.kind] || e.kind) + ' #' + e.id }),
+      el('td', { class: 'd-' + e.decision, text: DECISION[e.decision] || e.decision }),
+      el('td', { class: 'first-col', text: e.first, title: e.first }));
+    const pick = () => { selKey = k; renderHistory(); };
+    tr.addEventListener('click', pick);
+    tr.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }
+    });
+    return tr;
+  }));
+
+  showDetail(hist.find((e) => entryKey(e) === selKey) || null);
+}
+
+function showDetail(e) {
+  const box = $('#detail');
+
+  if (!e) {
+    box.replaceChildren(el('p', { class: 'muted', text: 'Alege un mesaj din listă ca să îi vezi headerele și body-ul.' }));
+    return;
+  }
+
+  const dl = el('dl', null);
+  for (const h of e.headers) {
+    dl.append(el('dt', { text: h.name }), el('dd', { text: h.value }));
+  }
+
+  let bodyNote;
+  let bodyBox = null;
+  if (!e.body_len) {
+    bodyNote = 'Fără body.';
+  } else if (e.body_encoding === 'utf8') {
+    bodyNote = 'Body: ' + e.body_len + ' octeți' + (e.body_truncated ? ' (afișat doar începutul)' : '');
+    bodyBox = el('pre', { text: e.body });
+  } else {
+    bodyNote = 'Body binar, ' + e.body_len + ' octeți (nu se poate afișa ca text).';
+  }
+
+  box.replaceChildren(
+    el('h2', { text: (KIND[e.kind] || e.kind) + ' #' + e.id }),
+    el('span', { class: 'muted', text: new Date(e.ts).toLocaleString('ro-RO') + (e.client ? ', client ' + e.client : '') + ', ' }),
+    el('span', { class: 'd-' + e.decision, text: DECISION[e.decision] || e.decision }),
+    el('p', { class: 'first', text: e.first }),
+    e.headers.length ? dl : el('p', { class: 'muted', text: 'Fără headere.' }),
+    el('p', { class: 'muted', text: bodyNote }),
+    ...(bodyBox ? [bodyBox] : []));
+}
+
+/* ---------- pornire ---------- */
+
+async function poll() {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    const s = await r.json();
+    $('#offline').hidden = true;
+    accept(s);
+  } catch (e) {
+    $('#offline').hidden = false;
+    cur = null;                     // dupa repornire contorul gen o ia de la zero
+  }
+}
+
+poll();
+setInterval(poll, 400);
+setInterval(tickTimer, 250);
+setInterval(() => { if (view === 'hist') loadHistory(); }, 2000);
+</script>
+</body>
+</html>
